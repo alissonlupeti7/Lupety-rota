@@ -1,0 +1,134 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111318">
+<title>Lupety Rota</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111318;color:#f5f5f5;font-family:Arial,sans-serif}
+header{padding:22px 18px;background:#191c23;border-bottom:1px solid #343943}
+.logo{font-size:27px;font-weight:900;letter-spacing:1px}
+.logo span{color:#ff8a24}
+header p{margin:5px 0 0;color:#a4a8b1;font-size:13px}
+main{padding:18px;max-width:650px;margin:auto;padding-bottom:90px}
+h2{font-size:19px;margin:22px 0 13px}
+.card{background:#1c2029;border:1px solid #343a47;border-radius:16px;padding:17px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#252a35;padding:15px;border-radius:12px}
+.stat strong{display:block;font-size:27px;margin-bottom:5px}
+.orange{color:#ff8a24}.blue{color:#3291ff}
+.green{color:#20d477}.red{color:#ff4545}.yellow{color:#ffd43b}
+button,.filebutton{border:0;border-radius:12px;padding:15px;font-size:15px;font-weight:bold;cursor:pointer}
+.primary{background:#ff8a24;color:#151515;width:100%}
+.secondary{background:#292f3b;color:white;width:100%;margin-top:9px}
+.actions{display:flex;gap:9px;margin-top:12px}
+.actions button{flex:1}
+.success{background:#087d45;color:white}
+.danger{background:#a9212b;color:white}
+nav{position:fixed;bottom:0;left:0;right:0;background:#191c23;border-top:1px solid #343943;display:flex;justify-content:space-around;padding:12px 3px}
+nav button{background:none;color:#aeb4c0;padding:9px 7px;font-size:12px}
+nav button.active{color:#ff8a24}
+.page{display:none}.page.active{display:block}
+input[type=file]{display:none}
+.filebutton{display:block;text-align:center;background:#292f3b;color:white;margin-top:10px}
+.small{font-size:12px;color:#a4a8b1;line-height:1.5}
+.stop{padding:13px 0;border-bottom:1px solid #343943}
+.stop:last-child{border:0}
+.pill{font-size:11px;padding:5px 8px;border-radius:20px;background:#343943}
+input[type=text]{width:100%;padding:13px;border-radius:9px;background:#111318;color:white;border:1px solid #444;margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">LUPETY <span>ROTA</span></div>
+ <p>Sua rota inteligente para entregas.</p>
+</header>
+<main>
+<section id="inicio" class="page active">
+ <h2>Resumo da rota</h2>
+ <div class="card">
+  <div class="stats">
+   <div class="stat"><strong id="total" class="orange">0</strong><span>Entregas</span></div>
+   <div class="stat"><strong id="done" class="green">0</strong><span>Entregues</span></div>
+   <div class="stat"><strong id="pending" class="blue">0</strong><span>Pendentes</span></div>
+   <div class="stat"><strong id="failed" class="red">0</strong><span>Não entregues</span></div>
+  </div>
+ </div>
+ <h2>Importar entregas</h2>
+ <div class="card">
+  <p><b>Lista do Amazon Flex</b></p>
+  <p class="small">Selecione uma captura de tela da lista de paradas.</p>
+  <label class="filebutton" for="lista">Selecionar print da lista</label>
+  <input id="lista" type="file" accept="image/*">
+  <p id="listaNome" class="small">Nenhum arquivo selecionado.</p>
+  <hr style="border-color:#343943">
+  <p><b>Fotos das etiquetas</b></p>
+  <p class="small">Você pode selecionar várias fotos de uma só vez.</p>
+  <label class="filebutton" for="etiquetas">Selecionar fotos das etiquetas</label>
+  <input id="etiquetas" type="file" accept="image/*" multiple>
+  <p id="etiquetasNome" class="small">Nenhuma foto selecionada.</p>
+ </div>
+ <h2>Começar</h2>
+ <button class="primary" onclick="ir('listaPage')">Ver lista de entregas</button>
+ <p class="small">Esta primeira versão ainda usa dados demonstrativos. A leitura automática das imagens será desenvolvida depois.</p>
+</section>
+
+<section id="listaPage" class="page">
+ <h2>Lista de entregas</h2>
+ <div class="card" id="listaEntregas">
+  <p class="small">Ainda não há entregas cadastradas. Na próxima etapa vamos implementar a importação dos dados.</p>
+ </div>
+</section>
+
+<section id="proxima" class="page">
+ <h2>Próxima entrega</h2>
+ <div class="card">
+  <span class="pill blue">EM ANDAMENTO</span>
+  <h1 class="blue">Parada de demonstração</h1>
+  <p><b>Parada Amazon:</b> —</p>
+  <p><b>Caixa / Driver Aid:</b> —</p>
+  <p><b>Destinatário:</b> —</p>
+  <p><b>Endereço:</b> —</p>
+  <p class="small">Os dados aparecerão aqui quando importarmos uma rota real.</p>
+  <div class="actions">
+   <button class="success" onclick="alert('Vamos ativar o registro de entregas na próxima etapa.')">Entregue</button>
+   <button class="danger" onclick="alert('Vamos ativar o registro de ocorrências na próxima etapa.')">Não entregue</button>
+  </div>
+ </div>
+</section>
+
+<section id="ajustes" class="page">
+ <h2>Configurações</h2>
+ <div class="card">
+  <p><b>Lupety Rota</b></p>
+  <p class="small">Versão inicial de desenvolvimento.</p>
+  <p class="small">Navegação preferida: Waze (integração futura).</p>
+ </div>
+</section>
+</main>
+<nav>
+ <button class="active" onclick="ir('inicio',this)">⌂<br>Início</button>
+ <button onclick="ir('listaPage',this)">☷<br>Lista</button>
+ <button onclick="ir('proxima',this)">➤<br>Próxima</button>
+ <button onclick="ir('ajustes',this)">⚙<br>Ajustes</button>
+</nav>
+<script>
+function ir(id,btn){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+ if(btn)btn.classList.add('active');
+ else document.querySelectorAll('nav button')[0].classList.add('active');
+}
+document.getElementById('lista').addEventListener('change',function(){
+ document.getElementById('listaNome').textContent=this.files.length?this.files[0].name:'Nenhum arquivo selecionado.';
+});
+document.getElementById('etiquetas').addEventListener('change',function(){
+ document.getElementById('etiquetasNome').textContent=this.files.length?this.files.length+' foto(s) selecionada(s).':'Nenhuma foto selecionada.';
+});
+</script>
+</body>
+</html>
