@@ -44,13 +44,17 @@ input[type=file]{display:none}
 </style>
 </head>
 <body>
+
 <header>
  <div class="logo">LUPETY <span>ROTA</span></div>
  <p>Sua rota inteligente para entregas.</p>
 </header>
+
 <main>
+
 <section id="inicio" class="page active">
  <h2>Resumo da rota</h2>
+
  <div class="card">
   <div class="stats">
    <div class="stat"><strong id="total" class="orange">0</strong>Entregas</div>
@@ -61,6 +65,7 @@ input[type=file]{display:none}
  </div>
 
  <h2>Importar entregas</h2>
+
  <div class="card">
   <b>1. Lista do Amazon Flex</b>
   <p class="small">Escolha o print da lista de paradas.</p>
@@ -72,13 +77,15 @@ input[type=file]{display:none}
 
  <div class="card">
   <b>2. Fotos das etiquetas</b>
-  <p class="small">Selecione várias fotos de uma vez. Vamos guardar todas para análise posterior.</p>
+  <p class="small">Selecione várias fotos de uma vez.</p>
   <label class="filebutton" for="etiquetas">Selecionar fotos das etiquetas</label>
   <input id="etiquetas" type="file" accept="image/*" multiple>
   <p id="etiquetasStatus" class="status">Nenhuma foto salva.</p>
   <div id="galeria" class="gallery"></div>
  </div>
- <p class="small">As imagens ficam armazenadas neste navegador e neste aparelho. Ainda não fazemos leitura automática das etiquetas.</p>
+
+ <p id="bancoStatus" class="status">Verificando armazenamento...</p>
+ <p class="small">As imagens são guardadas neste navegador e aparelho. A leitura automática das etiquetas ainda será desenvolvida.</p>
 </section>
 
 <section id="listaPage" class="page">
@@ -108,6 +115,7 @@ input[type=file]{display:none}
   <p class="small">Use essa opção somente se quiser apagar as imagens importadas deste aparelho.</p>
  </div>
 </section>
+
 </main>
 
 <nav>
@@ -118,280 +126,250 @@ input[type=file]{display:none}
 </nav>
 
 <script>
-const DB_NAME='LupetyRotaDB';
+const DB_NAME = 'LupetyRotaDB';
 let db;
+let urlsCriadas = [];
 
 function abrirBanco(){
  return new Promise((resolve,reject)=>{
-  const request=indexedDB.open(DB_NAME,1);
-  request.onupgradeneeded=()=>{
-   const banco=request.result;
+  if(!window.indexedDB){
+   reject(new Error('Este navegador não oferece armazenamento IndexedDB.'));
+   return;
+  }
+
+  const request = indexedDB.open(DB_NAME);
+
+  request.onupgradeneeded = ()=>{
+   const banco = request.result;
    if(!banco.objectStoreNames.contains('imagens')){
     banco.createObjectStore('imagens',{keyPath:'id'});
    }
   };
-  request.onsuccess=()=>{db=request.result;resolve(db)};
-  request.onerror=()=>reject(request.error);
+
+  request.onsuccess = ()=>{
+   db = request.result;
+   db.onversionchange = ()=>db.close();
+   resolve(db);
+  };
+
+  request.onerror = ()=>reject(request.error);
+  request.onblocked = ()=>reject(new Error('Feche outras abas do Lupety Rota e tente novamente.'));
  });
 }
 
 function salvarImagem(registro){
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction('imagens','readwrite');
+  if(!db){
+   reject(new Error('Banco de dados não conectado.'));
+   return;
+  }
+
+  const tx = db.transaction('imagens','readwrite');
   tx.objectStore('imagens').put(registro);
-  tx.oncomplete=resolve;
-  tx.onerror=()=>reject(tx.error);
+
+  tx.oncomplete = ()=>resolve();
+  tx.onerror = ()=>reject(tx.error);
+  tx.onabort = ()=>reject(tx.error || new Error('Gravação cancelada.'));
  });
 }
 
 function obterImagens(){
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction('imagens','readonly');
-  const req=tx.objectStore('imagens').getAll();
-  req.onsuccess=()=>resolve(req.result);
-  req.onerror=()=>reject(req.error);
+  const tx = db.transaction('imagens','readonly');
+  const req = tx.objectStore('imagens').getAll();
+
+  req.onsuccess = ()=>resolve(req.result);
+  req.onerror = ()=>reject(req.error);
  });
 }
 
 function apagarImagem(id){
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction('imagens','readwrite');
+  const tx = db.transaction('imagens','readwrite');
   tx.objectStore('imagens').delete(id);
-  tx.oncomplete=resolve;
-  tx.onerror=()=>reject(tx.error);
+
+  tx.oncomplete = ()=>resolve();
+  tx.onerror = ()=>reject(tx.error);
+  tx.onabort = ()=>reject(tx.error);
  });
 }
 
 function ir(id,btn){
  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
  document.getElementById(id).classList.add('active');
+
  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
- if(btn)btn.classList.add('active');
- else document.querySelectorAll('nav button')[0].classList.add('active');
+ if(btn) btn.classList.add('active');
+}
+
+function limparUrls(){
+ urlsCriadas.forEach(url=>URL.revokeObjectURL(url));
+ urlsCriadas = [];
+}
+
+function criarUrl(blob){
+ const url = URL.createObjectURL(blob);
+ urlsCriadas.push(url);
+ return url;
 }
 
 async function importarPrint(files){
- if(!files.length)return;
- const arquivo=files[0];
- if(!arquivo.type.startsWith('image/'))return alert('Escolha uma imagem.');
- const id='lista-amazon';
- await salvarImagem({id,nome:arquivo.name,tipo:'lista',arquivo, data:Date.now()});
- document.getElementById('lista').value='';
- await atualizarTela();
+ if(!files || !files.length) return;
+
+ try{
+  const arquivo = files[0];
+
+  if(!arquivo.type.startsWith('image/')){
+   alert('Escolha uma imagem.');
+   return;
+  }
+
+  await salvarImagem({
+   id:'lista-amazon',
+   nome:arquivo.name,
+   tipo:'lista',
+   arquivo:arquivo.slice(0,arquivo.size,arquivo.type),
+   data:Date.now()
+  });
+
+  document.getElementById('lista').value='';
+  await atualizarTela();
+
+  alert('Print salvo no aparelho!');
+ }catch(erro){
+  alert('Erro ao salvar o print: '+erro.message);
+ }
 }
 
 async function importarEtiquetas(files){
- for(const arquivo of files){
-  if(!arquivo.type.startsWith('image/'))continue;
-  const id='etiqueta-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-  await salvarImagem({id,nome:arquivo.name,tipo:'etiqueta',arquivo,data:Date.now()});
- }
- document.getElementById('etiquetas').value='';
- await atualizarTela();
-}
+ if(!files || !files.length) return;
 
-function urlImagem(blob){
- return URL.createObjectURL(blob);
-}
+ try{
+  for(const arquivo of files){
+   if(!arquivo.type.startsWith('image/')) continue;
 
-<script>
-const DB_NAME = 'LupetyRotaDB';
-const DB_VERSION = 2;
-let db;
+   const id = 'etiqueta-'+Date.now()+'-'+
+    Math.random().toString(36).slice(2);
 
-function abrirBanco() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const banco = request.result;
-      if (!banco.objectStoreNames.contains('imagens')) {
-        banco.createObjectStore('imagens', { keyPath: 'id' });
-      }
-    };
-
-    request.onsuccess = () => {
-      db = request.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Banco bloqueado.'));
-  });
-}
-
-function salvarImagem(registro) {
-  return new Promise((resolve, reject) => {
-    if (!db) return reject(new Error('Banco não conectado.'));
-
-    const tx = db.transaction('imagens', 'readwrite');
-    tx.objectStore('imagens').put(registro);
-
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Gravação cancelada.'));
-  });
-}
-
-function obterImagens() {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('imagens', 'readonly');
-    const req = tx.objectStore('imagens').getAll();
-
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function apagarImagem(id) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('imagens', 'readwrite');
-    tx.objectStore('imagens').delete(id);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-function ir(id, btn) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
-  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  else document.querySelectorAll('nav button')[0].classList.add('active');
-}
-
-async function importarPrint(files) {
-  if (!files || !files.length) return;
-
-  try {
-    const arquivo = files[0];
-    if (!arquivo.type.startsWith('image/')) {
-      alert('Escolha uma imagem.');
-      return;
-    }
-
-    await salvarImagem({
-      id: 'lista-amazon',
-      nome: arquivo.name,
-      tipo: 'lista',
-      arquivo: arquivo.slice(0, arquivo.size, arquivo.type),
-      data: Date.now()
-    });
-
-    document.getElementById('lista').value = '';
-    await atualizarTela();
-    alert('Print salvo no aparelho!');
-  } catch (erro) {
-    alert('Erro ao salvar o print: ' + erro.message);
-  }
-}
-
-async function importarEtiquetas(files) {
-  if (!files || !files.length) return;
-
-  try {
-    for (const arquivo of files) {
-      if (!arquivo.type.startsWith('image/')) continue;
-
-      const id = 'etiqueta-' + Date.now() + '-' +
-        Math.random().toString(36).slice(2);
-
-      await salvarImagem({
-        id,
-        nome: arquivo.name,
-        tipo: 'etiqueta',
-        arquivo: arquivo.slice(0, arquivo.size, arquivo.type),
-        data: Date.now()
-      });
-    }
-
-    document.getElementById('etiquetas').value = '';
-    await atualizarTela();
-    alert('Fotos das etiquetas salvas no aparelho!');
-  } catch (erro) {
-    alert('Erro ao salvar as etiquetas: ' + erro.message);
-  }
-}
-
-function urlImagem(blob) {
-  return URL.createObjectURL(blob);
-}
-
-async function atualizarTela() {
-  const imagens = await obterImagens();
-  const print = imagens.find(i => i.tipo === 'lista');
-  const etiquetas = imagens.filter(i => i.tipo === 'etiqueta');
-
-  const area = document.getElementById('listaPreview');
-  area.innerHTML = '';
-
-  if (print) {
-    const img = document.createElement('img');
-    img.className = 'preview';
-    img.src = urlImagem(print.arquivo);
-    img.alt = 'Print importado do Amazon Flex';
-    area.appendChild(img);
+   await salvarImagem({
+    id,
+    nome:arquivo.name,
+    tipo:'etiqueta',
+    arquivo:arquivo.slice(0,arquivo.size,arquivo.type),
+    data:Date.now()
+   });
   }
 
-  document.getElementById('listaStatus').textContent =
-    print ? 'Print salvo: ' + print.nome : 'Nenhum print salvo.';
-
-  document.getElementById('etiquetasStatus').textContent =
-    etiquetas.length + ' foto(s) de etiqueta salva(s).';
-
-  const galeria = document.getElementById('galeria');
-  galeria.innerHTML = '';
-
-  etiquetas.forEach(item => {
-    const div = document.createElement('div');
-    div.className = 'thumb';
-
-    const img = document.createElement('img');
-    img.src = urlImagem(item.arquivo);
-    img.alt = 'Foto de etiqueta';
-
-    const nome = document.createElement('p');
-    nome.textContent = item.nome;
-
-    const btn = document.createElement('button');
-    btn.className = 'remove';
-    btn.textContent = '×';
-    btn.setAttribute('aria-label', 'Apagar imagem');
-    btn.onclick = async () => {
-      await apagarImagem(item.id);
-      await atualizarTela();
-    };
-
-    div.append(img, nome, btn);
-    galeria.appendChild(div);
-  });
-}
-
-async function limparTudo() {
-  if (!confirm('Tem certeza que deseja apagar todas as imagens salvas?')) return;
-
-  const imagens = await obterImagens();
-  for (const item of imagens) {
-    await apagarImagem(item.id);
-  }
+  document.getElementById('etiquetas').value='';
   await atualizarTela();
+
+  alert('Fotos das etiquetas salvas no aparelho!');
+ }catch(erro){
+  alert('Erro ao salvar as etiquetas: '+erro.message);
+ }
 }
 
-document.getElementById('lista').addEventListener('change', e => importarPrint(e.target.files));
-document.getElementById('etiquetas').addEventListener('change', e => importarEtiquetas(e.target.files));
+async function atualizarTela(){
+ const imagens = await obterImagens();
 
-abrirBanco()
-  .then(async () => {
+ limparUrls();
+
+ const print = imagens.find(i=>i.tipo==='lista');
+ const etiquetas = imagens.filter(i=>i.tipo==='etiqueta');
+
+ const area = document.getElementById('listaPreview');
+ area.innerHTML='';
+
+ if(print && print.arquivo){
+  const img = document.createElement('img');
+  img.className='preview';
+  img.src=criarUrl(print.arquivo);
+  img.alt='Print importado do Amazon Flex';
+  area.appendChild(img);
+ }
+
+ document.getElementById('listaStatus').textContent =
+  print ? 'Print salvo: '+print.nome : 'Nenhum print salvo.';
+
+ document.getElementById('etiquetasStatus').textContent =
+  etiquetas.length+' foto(s) de etiqueta salva(s).';
+
+ const galeria = document.getElementById('galeria');
+ galeria.innerHTML='';
+
+ etiquetas.forEach(item=>{
+  const div=document.createElement('div');
+  div.className='thumb';
+
+  const img=document.createElement('img');
+  img.src=criarUrl(item.arquivo);
+  img.alt='Foto de etiqueta';
+
+  const nome=document.createElement('p');
+  nome.textContent=item.nome;
+
+  const btn=document.createElement('button');
+  btn.className='remove';
+  btn.textContent='×';
+  btn.setAttribute('aria-label','Apagar imagem');
+
+  btn.onclick=async ()=>{
+   try{
+    await apagarImagem(item.id);
     await atualizarTela();
-    console.log('Lupety Rota: armazenamento conectado.');
-  })
-  .catch(erro => {
-    alert('Erro ao abrir o banco de imagens: ' + erro.message);
-  });
+   }catch(erro){
+    alert('Não foi possível apagar: '+erro.message);
+   }
+  };
+
+  div.append(img,nome,btn);
+  galeria.appendChild(div);
+ });
+}
+
+async function limparTudo(){
+ if(!confirm('Tem certeza que deseja apagar todas as imagens salvas?')) return;
+
+ try{
+  const imagens=await obterImagens();
+
+  for(const item of imagens){
+   await apagarImagem(item.id);
+  }
+
+  await atualizarTela();
+  alert('Todas as imagens foram apagadas.');
+ }catch(erro){
+  alert('Erro ao apagar imagens: '+erro.message);
+ }
+}
+
+document.getElementById('lista').addEventListener('change',e=>{
+ importarPrint(e.target.files);
+});
+
+document.getElementById('etiquetas').addEventListener('change',e=>{
+ importarEtiquetas(e.target.files);
+});
+
+async function iniciarAplicativo(){
+ const status=document.getElementById('bancoStatus');
+
+ try{
+  await abrirBanco();
+  await atualizarTela();
+
+  status.textContent='Armazenamento conectado. Imagens recuperadas do aparelho.';
+  status.style.color='#20d477';
+ }catch(erro){
+  status.textContent='Falha no armazenamento: '+erro.message;
+  status.style.color='#ff4545';
+  alert('Problema no armazenamento: '+erro.message);
+ }
+}
+
+iniciarAplicativo();
 </script>
- 
 
 </body>
 </html>
